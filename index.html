@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lambert Maroc</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lambert">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<meta name="format-detection" content="telephone=no">
+<!-- Aucune ressource ni aucun envoi vers un autre site n'est permis. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main>
+  <p id="bandeau" class="alerte" role="status" hidden></p>
+
+  <!-- ÉCRAN 1 : POSITION -->
+  <section id="ecran-position" aria-label="Position">
+    <label class="ligne-zone">Zone
+      <select id="zone"></select>
+    </label>
+
+    <p id="etat" class="etat" role="status">GPS arrêté</p>
+    <button id="demarrer" class="principal large" type="button">Démarrer le GPS et la boussole</button>
+
+    <dl class="grands">
+      <div><dt>X</dt><dd id="x">indisponible</dd></div>
+      <div><dt>Y</dt><dd id="y">indisponible</dd></div>
+      <div><dt>Z</dt><dd id="z">indisponible</dd></div>
+    </dl>
+
+    <ul id="avertissements" class="avertissements" aria-live="polite"></ul>
+    <button id="changer-zone" class="large" type="button" hidden></button>
+
+    <dl class="details">
+      <div><dt>Précision du GPS</dt><dd id="precision">indisponible</dd></div>
+      <div><dt>Erreur probable en Lambert</dt><dd id="erreur">indisponible</dd></div>
+      <div><dt>Précision de Z</dt><dd id="precision-z">indisponible</dd></div>
+      <div><dt>Référence de Z</dt><dd id="reference-z">indisponible</dd></div>
+      <div><dt>Latitude WGS84</dt><dd id="latitude">indisponible</dd></div>
+      <div><dt>Longitude WGS84</dt><dd id="longitude">indisponible</dd></div>
+    </dl>
+
+    <p class="rappel">L'iPhone ne remplace pas un levé topographique.</p>
+
+    <section id="mesure" class="carte" hidden aria-live="polite">
+      <h2>Mesure précise</h2>
+      <p id="mesure-texte"></p>
+      <progress id="mesure-barre" max="100" value="0"></progress>
+      <div class="boutons">
+        <button id="mesure-enregistrer" class="principal" type="button">Enregistrer cette moyenne</button>
+        <button id="mesure-fermer" type="button">Annuler</button>
+      </div>
+    </section>
+
+    <section class="carte">
+      <h2>Boussole</h2>
+      <div class="segments" role="group" aria-label="Choix du nord">
+        <button type="button" id="nord-magnetique">Magnétique</button>
+        <button type="button" id="nord-geographique">Géographique</button>
+        <button type="button" id="nord-lambert">Lambert</button>
+      </div>
+      <p id="cap" class="cap">indisponible</p>
+      <svg id="cadran" viewBox="-110 -110 220 220" role="img" aria-label="Boussole">
+        <path d="M0,-108 L9,-92 L-9,-92 Z" class="repere"/>
+        <g id="rose">
+          <circle r="86" pathLength="360" class="petits"/>
+          <circle r="83" pathLength="360" class="grands-traits"/>
+          <path d="M0,-72 L11,0 L-11,0 Z" class="aiguille-nord"/>
+          <path d="M0,72 L11,0 L-11,0 Z" class="aiguille-sud"/>
+          <text y="-46" class="lettre nord">N</text>
+          <text x="62" y="8">E</text>
+          <text y="70" class="lettre">S</text>
+          <text x="-62" y="8">O</text>
+        </g>
+      </svg>
+      <p id="cap-detail" class="petit"></p>
+      <ul id="avertissements-boussole" class="avertissements"></ul>
+      <button id="activer-boussole" class="large" type="button" hidden>Activer la boussole</button>
+    </section>
+
+    <section class="carte">
+      <h2>Caler l'altitude sur un repère NGM</h2>
+      <p id="calage-etat">Aucun calage enregistré.</p>
+      <div class="boutons">
+        <button id="calage-ouvrir" type="button">Caler ici</button>
+        <button id="calage-supprimer" type="button" hidden>Supprimer le calage</button>
+      </div>
+    </section>
+
+    <details class="carte">
+      <summary>Réglages et limites</summary>
+      <label class="champ">Durée de la mesure précise
+        <select id="duree">
+          <option value="30">30 secondes</option>
+          <option value="45">45 secondes</option>
+          <option value="60">60 secondes</option>
+        </select>
+      </label>
+      <p id="etat-installation"></p>
+      <h3>Ce que valent les coordonnées</h3>
+      <p>Le calcul Lambert est exact au millimètre. L'erreur vient d'ailleurs : du GPS de l'iPhone (en général 3 à 10 m à ciel ouvert) et du passage du système GPS au système Merchich, donné à 7 m près par le registre EPSG (transformation 1166). Ce second écart est à peu près le même pour deux points voisins.</p>
+      <p>Au sud de 27,66° N, cette transformation est utilisée hors de la région pour laquelle elle a été publiée : l'erreur peut dépasser 7 m.</p>
+      <p>Certains plans récents sont en Lambert sur le nouveau réseau de l'ANCFCC et non sur Merchich. Vérifiez le système indiqué sur le plan.</p>
+      <h3>Altitude</h3>
+      <p>D'après Apple, l'iPhone donne une altitude au-dessus du niveau moyen de la mer (géoïde EGM2008). Elle peut différer du nivellement général du Maroc (NGM) : calez-la sur un repère avant de vous en servir.</p>
+      <h3>Boussole</h3>
+      <p>Posez l'iPhone à plat. Éloignez-vous des conduites en fonte ou en acier, des véhicules, des regards métalliques et des coques aimantées. La déclinaison vient du modèle WMM2025, valable jusqu'au 31 décembre 2029.</p>
+      <h3>Vos données</h3>
+      <p id="info-donnees">Points et tracés restent dans cet iPhone et ne sont envoyés nulle part. Supprimer l'application de l'écran d'accueil les efface : exportez une sauvegarde depuis « Mes points ».</p>
+      <p class="petit" id="version"></p>
+    </details>
+  </section>
+
+  <!-- ÉCRAN 2 : MES POINTS -->
+  <section id="ecran-points" aria-label="Mes points" hidden>
+    <h1>Mes points</h1>
+    <p id="points-resume"></p>
+    <ul id="points-liste" class="liste"></ul>
+    <section class="carte">
+      <h2>Sauvegarde complète</h2>
+      <p id="sauvegarde-etat"></p>
+      <div class="boutons">
+        <button id="sauvegarde-exporter" class="principal" type="button">Exporter</button>
+        <button id="sauvegarde-importer" type="button">Importer</button>
+      </div>
+      <input id="sauvegarde-fichier" type="file" accept=".json,application/json" aria-label="Fichier de sauvegarde" hidden>
+      <p class="petit">Points, tracés, calage et réglages dans un seul fichier. L'import ajoute ce qui manque et ne remplace rien.</p>
+    </section>
+  </section>
+
+  <!-- ÉCRAN 3 : TRACÉ -->
+  <section id="ecran-trace" aria-label="Tracé" hidden>
+    <h1>Tracé</h1>
+    <p class="alerte">Gardez l'application ouverte et l'iPhone déverrouillé : le suivi s'arrête dès que l'écran se verrouille ou que vous quittez l'application.</p>
+    <p id="trace-etat" class="etat" role="status">Aucun tracé en cours.</p>
+    <dl class="grands">
+      <div><dt aria-label="Longueur">L</dt><dd id="trace-longueur">indisponible</dd></div>
+    </dl>
+    <dl class="details">
+      <div><dt>Points gardés</dt><dd id="trace-points">0</dd></div>
+      <div><dt>Segments</dt><dd id="trace-segments">0</dd></div>
+      <div><dt>Mesures écartées (± 20 m ou plus)</dt><dd id="trace-ecartees">0</dd></div>
+      <div><dt>Précision du GPS</dt><dd id="trace-precision">indisponible</dd></div>
+    </dl>
+    <ul id="trace-alertes" class="avertissements" aria-live="polite"></ul>
+    <p class="petit">Un point est gardé tous les 3 m environ. La longueur est horizontale, mesurée au sol : elle ne compte ni la pente, ni les pauses, ni les coupures.</p>
+    <h2>Tracés enregistrés</h2>
+    <p id="traces-resume"></p>
+    <ul id="traces-liste" class="liste"></ul>
+  </section>
+</main>
+
+<!-- Commandes en bas d'écran, à portée du pouce -->
+<footer>
+  <div class="actions" id="actions-position">
+    <button id="mesurer" type="button" disabled>Mesure précise</button>
+    <button id="enregistrer" class="principal" type="button" disabled>Enregistrer le point</button>
+  </div>
+  <div class="actions" id="actions-points" hidden>
+    <button id="exporter-points" class="principal" type="button">Exporter pour Excel (CSV)</button>
+  </div>
+  <div class="actions" id="actions-trace" hidden>
+    <button id="trace-demarrer" class="principal" type="button">Démarrer le tracé</button>
+    <button id="trace-pause" type="button" hidden>Pause</button>
+    <button id="trace-terminer" class="principal" type="button" hidden>Terminer</button>
+  </div>
+  <nav aria-label="Écrans">
+    <button type="button" id="onglet-position">Position</button>
+    <button type="button" id="onglet-points">Mes points</button>
+    <button type="button" id="onglet-trace">Tracé</button>
+  </nav>
+</footer>
+
+<!-- Fiche d'un point -->
+<dialog id="fiche">
+  <h2 id="fiche-titre">Nouveau point</h2>
+  <p id="fiche-mesure"></p>
+  <ul id="fiche-alertes" class="avertissements"></ul>
+  <label class="champ">Nom <input id="fiche-nom" maxlength="80" autocomplete="off"></label>
+  <label class="champ">Type d'ouvrage <select id="fiche-type"></select></label>
+  <label class="champ">Note <textarea id="fiche-note" rows="3" maxlength="1000"></textarea></label>
+  <p id="fiche-erreur" class="alerte" role="alert" hidden></p>
+  <div class="boutons">
+    <button id="fiche-annuler" type="button">Annuler</button>
+    <button id="fiche-valider" class="principal" type="button">Enregistrer</button>
+  </div>
+</dialog>
+
+<!-- Calage de l'altitude -->
+<dialog id="calage">
+  <h2>Caler l'altitude</h2>
+  <p>Posez l'iPhone sur le repère et attendez que la précision se stabilise.</p>
+  <p id="calage-mesure"></p>
+  <label class="champ">Nom ou lieu du repère <input id="calage-lieu" maxlength="80" autocomplete="off"></label>
+  <label class="champ">Altitude NGM connue, en mètres <input id="calage-altitude" inputmode="text" autocomplete="off"></label>
+  <p id="calage-erreur" class="alerte" role="alert" hidden></p>
+  <div class="boutons">
+    <button id="calage-annuler" type="button">Annuler</button>
+    <button id="calage-valider" class="principal" type="button">Caler</button>
+  </div>
+</dialog>
+
+<!-- Fin d'un tracé -->
+<dialog id="trace-fiche">
+  <h2>Enregistrer le tracé</h2>
+  <p id="trace-fiche-mesure"></p>
+  <label class="champ">Nom <input id="trace-nom" maxlength="80" autocomplete="off"></label>
+  <label class="champ">Note <textarea id="trace-note" rows="3" maxlength="1000"></textarea></label>
+  <p id="trace-erreur" class="alerte" role="alert" hidden></p>
+  <div class="boutons">
+    <button id="trace-annuler" type="button">Revenir au tracé</button>
+    <button id="trace-valider" class="principal" type="button">Enregistrer</button>
+  </div>
+</dialog>
+
+<script src="geo.js"></script>
+<script src="app.js"></script>
+<script src="trace.js"></script>
+<script src="sauvegarde.js"></script>
+</body>
+</html>
