@@ -1,6 +1,6 @@
 /* sw.js : garde une copie de l'application dans l'iPhone pour l'ouvrir sans réseau.
  * À chaque nouvelle version de l'application, changer VERSION. */
-const VERSION = "lambert-2.0";
+const VERSION = "lambert-2.1";
 const FICHIERS = ["./", "index.html", "style.css", "geo.js", "app.js", "trace.js", "sauvegarde.js", "manifest.json",
   "icone-180.png", "icone-192.png", "icone-512.png"];
 

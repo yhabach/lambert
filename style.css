@@ -104,5 +104,18 @@ dialog {
 }
 dialog::backdrop { background: rgba(0, 0, 0, .55); }
 
-/* Les messages restent visibles même quand la page a défilé */
-#bandeau { position: sticky; top: calc(env(safe-area-inset-top) + 4px); z-index: 2; }
+/* Messages : dans la barre du bas, au-dessus des boutons. Jamais en haut : ils cacheraient l'état du GPS,
+   et Safari colore sa propre barre avec ce qui est fixé en haut de la page. */
+#bandeau { display: flex; align-items: center; gap: 10px; max-width: 560px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; font-size: 16px; line-height: 1.25; }
+#bandeau-texte { flex: 1 1 auto; }
+#bandeau-fermer { flex: none; min-height: 44px; min-width: 52px; padding: 4px 8px; }
+
+/* Conseil d'installation : dans la page, il défile avec elle */
+.conseil { display: flex; align-items: center; gap: 10px; background: var(--gris); border-radius: 6px; padding: 8px 8px 8px 12px; margin-bottom: 8px; font-size: 16px; line-height: 1.3; }
+.conseil p { margin: 0; flex: 1 1 auto; }
+.conseil button { flex: none; min-height: 44px; padding: 4px 10px; }
+
+/* Aide GPS et diagnostic */
+#aide-gps ol { margin: 0 0 10px; padding-left: 24px; }
+#aide-gps li { margin-bottom: 8px; }
+.diagnostic { white-space: pre-line; overflow-wrap: anywhere; font-size: 16px; user-select: text; -webkit-user-select: text; }

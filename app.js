@@ -2,7 +2,7 @@
  * Règle suivie partout : une mesure absente s'affiche « indisponible », jamais une valeur supposée. */
 (function () {
   "use strict";
-  const VERSION = "2.0";
+  const VERSION = "2.1";
   const $ = (id) => document.getElementById(id);
   const ABSENT = "indisponible";
 
@@ -68,10 +68,9 @@
     ul.replaceChildren(...liste.map(([t, grave]) => creer("li", t, grave ? "grave" : "")));
   }
   function bandeau(texte, grave) {
-    const b = $("bandeau");
-    b.textContent = texte;
-    b.className = "alerte" + (grave ? " grave" : "");
-    b.hidden = !texte;
+    $("bandeau-texte").textContent = texte;
+    $("bandeau").className = "alerte" + (grave ? " grave" : "");
+    $("bandeau").hidden = !texte;
   }
   function erreurFiche(id, texte) { $(id).textContent = texte; $(id).hidden = !texte; }
 
@@ -82,17 +81,52 @@
   let erreurGps = "";
   let recentes = [];      // positions des 30 dernières secondes, pour caler l'altitude
   const auditeurs = [];   // autres parties de l'application averties de chaque position
+  const SILENCE = 20e3;       // sans aucune réponse après ce délai, on propose de recommencer
+  const REFUS_IMMEDIAT = 1500; // un refus plus rapide ne vient pas d'un doigt : l'iPhone n'a rien demandé
+  const OPTIONS_GPS = { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 };
+  // Ce que montre le bloc Diagnostic. Il ne contient aucune coordonnée.
+  const journal = { demande: 0, repondu: false, positions: 0, refusEnMs: null, erreur: "aucune", secours: "non essayé" };
 
-  function demarrerGps() {
+  // secours : vrai quand la demande suit un essai de rattrapage, pour ne jamais tourner en boucle.
+  function demarrerGps(secours) {
     if (!("geolocation" in navigator)) { erreurGps = "Ce navigateur ne donne pas accès au GPS."; return; }
     if (suivi !== null) navigator.geolocation.clearWatch(suivi);
     erreurGps = "";
-    suivi = navigator.geolocation.watchPosition(recevoir, refuser,
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+    $("aide-gps").hidden = true;
+    const debut = Date.now();
+    journal.demande = debut;
+    journal.repondu = false;
+    // Un refus immédiat peut arriver après l'arrêt de ce suivi : seule la dernière demande compte.
+    const actuelle = (f) => (v) => { if (journal.demande === debut) f(v); };
+    suivi = navigator.geolocation.watchPosition(actuelle(recevoir), actuelle((e) => refuser(e, secours === true)), OPTIONS_GPS);
+  }
+
+  // Dans une application posée sur l'écran d'accueil, iOS refuse parfois sans poser la question.
+  // Une demande unique passe quelquefois : on l'essaie une seule fois, puis on relance le suivi.
+  function rattraper() {
+    const debut = journal.demande;
+    journal.secours = "en cours";
+    erreurGps = "Refus immédiat de l'iPhone. Deuxième essai en cours.";
+    navigator.geolocation.getCurrentPosition(
+      (p) => { if (journal.demande !== debut) return; journal.secours = "réussi"; demarrerGps(true); recevoir(p); },
+      (e) => { if (journal.demande !== debut) return; journal.secours = "échoué (code " + e.code + ")"; refuser(e, true); },
+      OPTIONS_GPS);
+  }
+
+  const muet = () => suivi !== null && !journal.repondu && Date.now() - journal.demande > SILENCE;
+
+  function repondre() {
+    const premiere = !journal.repondu;
+    journal.repondu = true;
+    // La boussole n'est demandée qu'une fois le GPS fixé : deux questions en même temps, iOS peut en perdre une.
+    if (premiere && boussole.etat === "arret") demarrerBoussole(true);
   }
 
   function recevoir(p) {
     const c = p.coords, ici = Date.now();
+    journal.positions++;
+    journal.recue = ici;
+    journal.heure = p.timestamp;
     if (!Number.isFinite(c.latitude) || !Number.isFinite(c.longitude) || !(c.accuracy > 0)) return;
     // Heure de la mesure ; si l'horloge du GPS est incohérente, on prend l'heure de réception.
     const t = Math.abs(ici - p.timestamp) < 86400e3 ? Math.min(ici, p.timestamp) : ici;
@@ -103,22 +137,31 @@
       alt: haut ? c.altitude : null, altAcc: haut ? c.altitudeAccuracy : null, t,
     };
     erreurGps = "";
+    $("aide-gps").hidden = true;
     recentes = recentes.filter((m) => position.t - m.t < 30e3);
     recentes.push(position);
     if (mesure && position.t >= mesure.debut) mesure.liste.push(position);
     auditeurs.forEach((f) => f(position));
+    repondre();
     afficher();
   }
 
-  function refuser(e) {
+  function refuser(e, dejaRattrape) {
+    journal.erreur = "code " + e.code + (e.message ? " : " + e.message : "") + ", à " + heure(Date.now());
     if (e.code === 1) {
-      erreurGps = "Accès à la position refusé. Dans les réglages de l'iPhone, ouvrez Confidentialité et sécurité, puis Service de " +
-        "localisation, puis « Sites Safari » : autorisez la position et activez « Position exacte ».";
+      const delai = Date.now() - journal.demande;
+      if (!dejaRattrape) journal.refusEnMs = delai;
+      if (!dejaRattrape && !journal.repondu && delai < REFUS_IMMEDIAT) { rattraper(); afficher(); return; }
+      erreurGps = journal.refusEnMs < REFUS_IMMEDIAT
+        ? "L'iPhone refuse la position sans poser la question (code 1). Suivez les étapes ci-dessous."
+        : "Accès à la position refusé (code 1). Suivez les étapes ci-dessous.";
+      $("aide-gps").hidden = false;
       position = null;
       if (suivi !== null) navigator.geolocation.clearWatch(suivi);
       suivi = null; // le bouton Démarrer revient
     } else if (e.code === 2) erreurGps = "Le GPS ne trouve pas la position. Placez-vous à ciel ouvert.";
     else erreurGps = "Le GPS tarde à répondre. Placez-vous à ciel ouvert.";
+    repondre();
     afficher();
   }
 
@@ -190,6 +233,7 @@
 
     let etat = "GPS arrêté";
     if (erreurGps && !fraiche()) etat = erreurGps;
+    else if (muet()) etat = "L'iPhone n'a pas répondu. Si une question est affichée, choisissez « Autoriser », sinon touchez « Relancer le GPS ».";
     else if (suivi !== null && !position) etat = "Recherche de la position";
     else if (m && a <= AGE_FRAIS) etat = "Position en direct";
     else if (m) etat = "Position ancienne : " + fr(a / 1000, 0) + " s";
@@ -203,11 +247,15 @@
     $("changer-zone").hidden = !conseil || conseil === reglages.zone;
     if (conseil) $("changer-zone").textContent = "Passer en zone " + Geo.ZONES[conseil].nom;
 
-    $("demarrer").hidden = suivi !== null;
+    // Un seul bouton en haut : le GPS d'abord, la boussole ensuite.
+    const reste = suivi === null ? "Démarrer le GPS" : muet() ? "Relancer le GPS" : journal.repondu && boussole.etat === "arret" ? "Démarrer la boussole" : "";
+    $("demarrer").hidden = !reste;
+    if (reste && $("demarrer").textContent !== reste) $("demarrer").textContent = reste;
     $("mesurer").disabled = !fraiche() || !!mesure;
     $("enregistrer").disabled = !fraiche();
     afficherCalage();
     afficherBoussole();
+    afficherDiagnostic();
   }
 
   function choisirZone(code) {
@@ -223,7 +271,8 @@
   let boussole = { etat: "arret", t: 0 }; // etat : arret, attente, refus, absente, ok
   let lisse = null;                       // cap lissé, sous forme de vecteur
 
-  async function demarrerBoussole() {
+  // auto : essai sans appui, après la réponse du GPS. iOS peut l'exiger : le bouton prend alors le relais.
+  async function demarrerBoussole(auto) {
     if (!("DeviceOrientationEvent" in window)) { boussole = { etat: "absente", t: 0 }; afficher(); return; }
     try {
       // iOS exige que cette demande parte d'un appui sur un bouton.
@@ -231,7 +280,7 @@
         const r = await DeviceOrientationEvent.requestPermission();
         if (r !== "granted") { boussole = { etat: "refus", t: 0 }; afficher(); return; }
       }
-    } catch (e) { boussole = { etat: "refus", t: 0 }; afficher(); return; }
+    } catch (e) { boussole = { etat: auto === true ? "arret" : "refus", t: 0 }; afficher(); return; }
     boussole = { etat: "attente", t: Date.now() };
     window.removeEventListener("deviceorientation", orienter);
     window.addEventListener("deviceorientation", orienter);
@@ -291,7 +340,36 @@
     if (vivante && nord !== "magnetique" && !m) a.push(["Ce nord a besoin d'une position GPS.", false]);
     else if (m && nord !== "magnetique" && decl === null) a.push(["Modèle magnétique expiré, ou date de l'iPhone fausse : seul le nord magnétique est utilisable.", true]);
     alertes($("avertissements-boussole"), a);
-    $("activer-boussole").hidden = !(e === "arret" || e === "refus") || (e === "arret" && suivi === null);
+    $("activer-boussole").hidden = !(e === "arret" || e === "refus") || (e === "arret" && !journal.repondu);
+  }
+
+  /* ---------- 7 bis. Diagnostic : ce que l'iPhone répond, sans aucune coordonnée ---------- */
+
+  let permission = "non lue";
+  async function lirePermission() {
+    try { permission = (await navigator.permissions.query({ name: "geolocation" })).state; }
+    catch (e) { permission = "non donnée par ce navigateur"; }
+  }
+
+  function texteDiagnostic() {
+    const il = (t) => (t ? "il y a " + fr(Math.max(0, Math.round((Date.now() - t) / 1000)), 0) + " s" : "jamais");
+    const ETATS = { arret: "pas démarrée", attente: "démarrée, rien reçu", refus: "refusée", absente: "absente", ok: "reçue " + il(boussole.t) + ", ± " + boussole.prec + "°" };
+    return [
+      "Version " + VERSION + ", le " + dateFr(Date.now()),
+      "Ouverte : " + (installee ? "depuis l'écran d'accueil" : "dans le navigateur"),
+      "GPS : " + (suivi === null ? "arrêté" : journal.repondu ? "en marche" : "demandé, sans réponse") + ", demandé " + il(journal.demande),
+      "Positions reçues : " + journal.positions + ", la dernière " + il(journal.recue) + (journal.recue ? ", mesurée " + il(journal.heure) : ""),
+      "Précision : " + (position ? plusMoins(position.acc) : ABSENT) + ", altitude " + (position && position.alt !== null ? "donnée" : "absente"),
+      "Dernière erreur : " + journal.erreur,
+      "Délai du refus : " + (journal.refusEnMs === null ? "aucun refus" : fr(journal.refusEnMs, 0) + " ms") + ", deuxième essai " + journal.secours,
+      "Autorisation annoncée : " + permission + " (iOS se trompe parfois)",
+      "Boussole : " + ETATS[boussole.etat],
+      "Navigateur : " + (navigator.userAgent || "inconnu"),
+    ].join("\n");
+  }
+
+  function afficherDiagnostic() {
+    if ($("diagnostic").open) $("diagnostic-texte").textContent = texteDiagnostic();
   }
 
   /* ---------- 8. Écran gardé allumé (mesure précise, tracé) ---------- */
@@ -513,7 +591,8 @@
 
   function afficherPoints() {
     $("points-resume").textContent = points.length
-      ? points.length + (points.length > 1 ? " points gardés dans cet iPhone." : " point gardé dans cet iPhone.")
+      ? points.length + (points.length > 1 ? " points gardés dans cet iPhone." : " point gardé dans cet iPhone.") +
+        (surIOS && !installee ? " Hors de l'écran d'accueil, Safari peut les effacer après 7 jours sans visite : exportez-les." : "")
       : "Aucun point. Enregistrez-en un depuis l'écran Position.";
     $("exporter-points").disabled = !points.length;
     $("points-liste").replaceChildren(...[...points].reverse().map((p) => {
@@ -605,8 +684,14 @@
     $("version").textContent = "Version " + VERSION;
 
     const clic = (id, f) => $(id).addEventListener("click", f);
-    clic("demarrer", () => { demarrerBoussole(); demarrerGps(); afficher(); });
-    clic("activer-boussole", demarrerBoussole);
+    clic("demarrer", () => { if (suivi === null || muet()) demarrerGps(); else demarrerBoussole(); afficher(); });
+    clic("activer-boussole", () => demarrerBoussole());
+    $("diagnostic").addEventListener("toggle", async () => { if ($("diagnostic").open) { await lirePermission(); afficherDiagnostic(); } });
+    clic("diagnostic-copier", async () => { await lirePermission(); await copier(texteDiagnostic(), $("diagnostic-copier")); });
+    clic("bandeau-fermer", () => bandeau("", false));
+    clic("conseil-fermer", () => { $("conseil").hidden = true; Memoire.ecrire("conseil-lu", true); });
+    $("aide-installee").hidden = !installee;
+    $("aide-navigateur").hidden = !surIOS || installee; // une page ne peut pas savoir si elle est dans Safari ou dans une autre application
     $("zone").addEventListener("change", () => choisirZone($("zone").value));
     clic("changer-zone", () => { const z = position && Geo.zoneConseillee(position.lat, position.lon); if (z) choisirZone(z); });
     for (const n of Object.keys(NORDS)) clic("nord-" + n, () => { reglages.nord = n; garder("reglages", reglages); afficherBoussole(); });
@@ -630,7 +715,8 @@
         if (mesure) { fermerMesure(); bandeau("Mesure précise annulée : l'application a quitté l'écran.", true); }
         return;
       }
-      if (suivi !== null) demarrerGps();
+      // Une question encore affichée ne doit pas être annulée par une nouvelle demande.
+      if (suivi !== null && journal.repondu) demarrerGps();
       veille.allumer();
       afficher();
     });
@@ -640,7 +726,7 @@
     montrer("position");
     afficher();
     afficherPoints();
-    if (surIOS && !installee) bandeau("Avant tout, installez l'application : bouton Partager, puis « Sur l'écran d'accueil ». Les points enregistrés ici, dans Safari, n'y seront pas repris et Safari peut les effacer après 7 jours sans visite.", true);
+    $("conseil").hidden = !surIOS || installee || Memoire.lire("conseil-lu", false);
     verifierInstallation();
   }
 
@@ -651,7 +737,7 @@
     $, ABSENT, fr, metres, plusMoins, dateFr, nomZone, creer, bouton, alertes, bandeau, erreurFiche, Memoire, garder,
     reglages, altitude, auditeurs, affichable, veille, partager, jour, heure, horodatage, choisirZone, installee,
     gpsActif: () => suivi !== null,
-    demarrer: () => { demarrerBoussole(); demarrerGps(); afficher(); },
+    demarrer: () => { demarrerGps(); afficher(); },
     lirePoints: () => points,
     lireCalage: () => calage,
     recharger() { points = Memoire.lire("points", []); calage = Memoire.lire("calage", null); afficherPoints(); afficher(); },

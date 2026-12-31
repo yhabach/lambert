@@ -20,8 +20,6 @@
 <body>
 
 <main>
-  <p id="bandeau" class="alerte" role="status" hidden></p>
-
   <!-- ÉCRAN 1 : POSITION -->
   <section id="ecran-position" aria-label="Position">
     <label class="ligne-zone">Zone
@@ -29,7 +27,25 @@
     </label>
 
     <p id="etat" class="etat" role="status">GPS arrêté</p>
-    <button id="demarrer" class="principal large" type="button">Démarrer le GPS et la boussole</button>
+    <button id="demarrer" class="principal large" type="button">Démarrer le GPS</button>
+    <section id="aide-gps" class="carte" hidden>
+      <h2>Rétablir la position</h2>
+      <ol>
+        <li>Ouvrez cette adresse dans <b>Safari</b>. Touchez le bouton de menu à côté de l'adresse, puis <b>Réglages du site web</b>, <b>Position</b> : <b>Autoriser</b>.</li>
+        <li>Réglages de l'iPhone, <b>Confidentialité et sécurité</b>, <b>Service de localisation</b> : activez-le, tout en haut.</li>
+        <li>Plus bas, <b>Sites web Safari</b> : choisissez <b>Lorsque l'app est active</b> et activez <b>Position exacte</b>.</li>
+        <li>Réglages, <b>Apps</b>, <b>Safari</b>, <b>Position</b> : <b>Demander</b> ou <b>Autoriser</b>, pas « Refuser ».</li>
+        <li>Rechargez la page, ou fermez complètement l'application, puis recommencez.</li>
+      </ol>
+      <p id="aide-navigateur" hidden>Une croix en haut à gauche ? La page est ouverte dans une autre application. Touchez la petite boussole en bas à droite pour l'ouvrir dans Safari.</p>
+      <p id="aide-installee" hidden>Si la position marche dans Safari mais pas ici, c'est peut-être un défaut d'iOS, déjà signalé pour les applications de l'écran d'accueil.</p>
+      <p>En dernier recours : Réglages, <b>Général</b>, <b>Transférer ou réinitialiser l'iPhone</b>, <b>Réinitialiser</b>, <b>Réinitialiser localisation et confidentialité</b>. Toutes vos applications vous redemanderont alors leurs accès.</p>
+    </section>
+
+    <div id="conseil" class="conseil" hidden>
+      <p>Essayez d'abord le GPS ici. S'il marche, installez l'application : Partager, puis « Sur l'écran d'accueil ». Les points enregistrés ici n'y seront pas repris.</p>
+      <button id="conseil-fermer" type="button">Fermer</button>
+    </div>
 
     <dl class="grands">
       <div><dt>X</dt><dd id="x">indisponible</dd></div>
@@ -118,6 +134,13 @@
       <p id="info-donnees">Points et tracés restent dans cet iPhone et ne sont envoyés nulle part. Supprimer l'application de l'écran d'accueil les efface : exportez une sauvegarde depuis « Mes points ».</p>
       <p class="petit" id="version"></p>
     </details>
+
+    <details class="carte" id="diagnostic">
+      <summary>Diagnostic</summary>
+      <p>En cas de panne, copiez ce texte et envoyez-le. Il ne contient aucune coordonnée.</p>
+      <p id="diagnostic-texte" class="diagnostic"></p>
+      <button id="diagnostic-copier" class="large" type="button">Copier le diagnostic</button>
+    </details>
   </section>
 
   <!-- ÉCRAN 2 : MES POINTS -->
@@ -161,6 +184,10 @@
 
 <!-- Commandes en bas d'écran, à portée du pouce -->
 <footer>
+  <div id="bandeau" class="alerte" hidden>
+    <span id="bandeau-texte" role="status"></span>
+    <button id="bandeau-fermer" type="button" aria-label="Fermer le message">OK</button>
+  </div>
   <div class="actions" id="actions-position">
     <button id="mesurer" type="button" disabled>Mesure précise</button>
     <button id="enregistrer" class="principal" type="button" disabled>Enregistrer le point</button>
